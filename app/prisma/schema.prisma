@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  DISPATCHER
+  INSPECTOR
+}
+
+enum WorkOrderStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  UNDER_REVIEW
+  SENT_TO_CLIENT
+}
+
+enum CheckItemStatus {
+  PASS
+  FAIL
+  REPAIR
+  NA
+  UNCHECKED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  phone        String?
+  passwordHash String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignedOrders WorkOrder[]  @relation("AssignedInspector")
+  inspections    Inspection[]
+}
+
+model WorkOrder {
+  id            String          @id @default(cuid())
+  clientName    String
+  clientEmail   String?
+  clientPhone   String?
+  address       String
+  city          String          @default("Chicago")
+  state         String          @default("IL")
+  zipCode       String?
+  inspectorId   String?
+  inspector     User?           @relation("AssignedInspector", fields: [inspectorId], references: [id])
+  scheduledDate DateTime?
+  status        WorkOrderStatus @default(NEW)
+  notes         String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  houseConfig HouseConfig?
+  inspection  Inspection?
+}
+
+model HouseConfig {
+  id                   String    @id @default(cuid())
+  workOrderId          String    @unique
+  workOrder            WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  homeType             String
+  floors               Int       @default(1)
+  hasBasement          String    @default("no")
+  hasAttic             String    @default("no")
+  hasGarage            String    @default("no")
+  yearBuilt            Int?
+  serviceAmps          Int       @default(200)
+  knownIssues          String?
+  codeYear             String    @default("chicago")
+  roomConfig           Json
+  mainPanelLocation    String    @default("basement")
+  subPanelCount        Int       @default(0)
+  hvacType             String    @default("central_ac")
+  hasOutdoorElectrical Boolean   @default(false)
+  hasSumpPump          Boolean   @default(false)
+  hasEvCharger         Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+}
+
+model Inspection {
+  id             String    @id @default(cuid())
+  workOrderId    String    @unique
+  workOrder      WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  inspectorId    String
+  inspector      User      @relation(fields: [inspectorId], references: [id])
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  totalItems     Int       @default(0)
+  passCount      Int       @default(0)
+  failCount      Int       @default(0)
+  repairCount    Int       @default(0)
+  naCount        Int       @default(0)
+  scorePercent   Float?
+  pdfUrl         String?
+  clientToken    String?   @unique
+  sentToClientAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  zones    Zone[]
+  estimate Estimate?
+}
+
+model Zone {
+  id           String     @id @default(cuid())
+  inspectionId String
+  inspection   Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  floorLevel   String
+  roomType     String
+  roomLabel    String
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  checkItems CheckItem[]
+}
+
+model CheckItem {
+  id               String          @id @default(cuid())
+  zoneId           String
+  zone             Zone            @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  title            String
+  necReference     String?
+  sinceCode        String?
+  sectionName      String?
+  description      String?
+  status           CheckItemStatus @default(UNCHECKED)
+  priority         Priority?
+  comment          String?
+  isRecommendation Boolean         @default(false)
+  isCustom         Boolean         @default(false)
+  sortOrder        Int             @default(0)
+  checkedAt        DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  photos     Photo[]
+  voiceNotes VoiceNote[]
+}
+
+model Photo {
+  id           String    @id @default(cuid())
+  checkItemId  String
+  checkItem    CheckItem @relation(fields: [checkItemId], references: [id], onDelete: Cascade)
+  fileUrl      String
+  thumbnailUrl String?
+  takenAt      DateTime  @default(now())
+}
+
+model VoiceNote {
+  id              String    @id @default(cuid())
+  checkItemId     String
+  checkItem       CheckItem @relation(fields: [checkItemId], references: [id], onDelete: Cascade)
+  fileUrl         String
+  durationSeconds Int?
+  recordedAt      DateTime  @default(now())
+}
+
+model Estimate {
+  id             String     @id @default(cuid())
+  inspectionId   String     @unique
+  inspection     Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  lineItems      Json
+  totalAmount    Float
+  clientApproved Boolean    @default(false)
+  approvedAt     DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+model RoomTemplate {
+  id          String   @id @default(cuid())
+  roomType    String   @unique
+  displayName String
+  checkItems  Json
+  chicagoOnly Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
